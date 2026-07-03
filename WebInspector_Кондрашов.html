@@ -1,0 +1,1542 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <title>WebInspector — Анализатор сайтов</title>
+  <style>
+    /* Дизайн-система: переменные позволяют переключать тему без дублирования стилей. */
+    :root {
+      --bg: #080b10;
+      --surface: rgba(16, 21, 28, .88);
+      --surface-solid: #10151c;
+      --surface-hover: #171e27;
+      --text: #f2f3ec;
+      --muted: #8e98a6;
+      --line: rgba(220, 230, 240, .13);
+      --primary: #c6ff3f;
+      --primary-2: #8f7cff;
+      --danger: #ff5c7a;
+      --warning: #ffc857;
+      --success: #a7ef45;
+      --info: #6dcbff;
+      --shadow: 0 28px 80px rgba(0, 0, 0, .38);
+      --radius: 8px;
+    }
+
+    body.light {
+      --bg: #f0f1eb;
+      --surface: rgba(250, 251, 245, .9);
+      --surface-solid: #fafbf5;
+      --surface-hover: #eceee6;
+      --text: #11151a;
+      --muted: #65707c;
+      --line: rgba(17, 25, 34, .15);
+      --shadow: 0 25px 65px rgba(35, 42, 48, .12);
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      min-height: 100vh;
+      color: var(--text);
+      background:
+        linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px),
+        radial-gradient(circle at 78% 8%, rgba(143, 124, 255, .16), transparent 28rem),
+        radial-gradient(circle at 10% 32%, rgba(198, 255, 63, .08), transparent 30rem),
+        var(--bg);
+      background-size: 42px 42px, 42px 42px, auto, auto, auto;
+      font: 16px/1.55 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      transition: color .25s, background-color .25s;
+    }
+
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+
+    .app-shell {
+      width: min(1440px, calc(100% - 40px));
+      margin: 0 auto;
+    }
+
+    .header {
+      position: sticky;
+      z-index: 20;
+      top: 0;
+      border-bottom: 1px solid var(--line);
+      background: color-mix(in srgb, var(--bg) 86%, transparent);
+      backdrop-filter: blur(22px);
+    }
+
+    .header-inner {
+      min-height: 76px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 800;
+      letter-spacing: -.03em;
+    }
+
+    .logo {
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--primary);
+      border-radius: 50%;
+      color: var(--primary);
+      background: transparent;
+      box-shadow: inset 0 0 18px rgba(198,255,63,.1), 0 0 24px rgba(198,255,63,.1);
+    }
+
+    .logo svg { width: 24px; height: 24px; }
+    .brand span { font-size: 1.12rem; }
+    .brand small { color: var(--primary); font-size: inherit; }
+
+    .header-tools { display: flex; align-items: center; gap: 14px; }
+    .system-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font: 700 .66rem/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: .09em;
+    }
+    .system-status i {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--primary);
+      box-shadow: 0 0 0 5px rgba(198,255,63,.08), 0 0 14px var(--primary);
+      animation: status-pulse 2s ease-in-out infinite;
+    }
+    @keyframes status-pulse { 50% { opacity: .45; box-shadow: 0 0 0 2px rgba(198,255,63,.05); } }
+
+    .icon-button, .secondary-button, .ghost-button, .primary-button {
+      min-height: 44px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      color: var(--text);
+      background: var(--surface);
+      transition: transform .2s, border-color .2s, background .2s, box-shadow .2s;
+    }
+
+    .icon-button {
+      width: 44px;
+      display: grid;
+      place-items: center;
+      font-size: 1.1rem;
+    }
+
+    .secondary-button, .ghost-button, .primary-button {
+      padding: 0 18px;
+      font-weight: 750;
+    }
+
+    .primary-button {
+      border-color: transparent;
+      color: #11150c;
+      background: var(--primary);
+      box-shadow: 0 12px 32px rgba(198, 255, 63, .16);
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+    .search-form .primary-button {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 22px;
+    }
+    .search-form .primary-button b {
+      font-size: 1.05rem;
+      transition: transform .2s;
+    }
+    .search-form .primary-button:hover b { transform: translate(2px, -2px); }
+
+    .primary-button:hover, .secondary-button:hover, .icon-button:hover {
+      transform: translateY(-2px);
+      border-color: color-mix(in srgb, var(--primary) 70%, var(--line));
+    }
+
+    button:focus-visible, input:focus-visible {
+      outline: 3px solid color-mix(in srgb, var(--primary) 34%, transparent);
+      outline-offset: 3px;
+    }
+
+    button:disabled { opacity: .58; cursor: wait; transform: none; }
+
+    .hero {
+      padding: 68px 0 54px;
+      text-align: left;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(340px, .75fr);
+      gap: clamp(40px, 7vw, 110px);
+      align-items: center;
+    }
+
+    .hero-main { min-width: 0; }
+
+    .hero-main::before {
+      content: "WEB AUDIT / 2026";
+      display: block;
+      margin-bottom: 26px;
+      color: var(--muted);
+      font: 650 .67rem/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: .16em;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      gap: 8px;
+      align-items: center;
+      margin: 0 0 22px;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      color: var(--primary);
+      background: transparent;
+      font: 750 .7rem/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: .12em;
+      font-weight: 750;
+    }
+
+    body.light .eyebrow { color: #526b16; }
+
+    h1 {
+      max-width: 760px;
+      margin: 0 0 22px;
+      font-size: clamp(3.4rem, 7.4vw, 7.4rem);
+      line-height: .84;
+      letter-spacing: -.08em;
+      font-weight: 900;
+    }
+
+    .gradient-text {
+      color: var(--primary);
+      background: none;
+      -webkit-text-stroke: 1px color-mix(in srgb, var(--primary) 60%, transparent);
+    }
+
+    .hero-copy {
+      max-width: 630px;
+      margin: 0 0 32px;
+      color: var(--muted);
+      font-size: clamp(.98rem, 1.6vw, 1.14rem);
+    }
+
+    .search-form {
+      max-width: 730px;
+      margin: 0;
+      padding: 7px;
+      display: flex;
+      gap: 9px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--surface);
+      box-shadow: 0 18px 55px rgba(0,0,0,.26);
+      backdrop-filter: blur(16px);
+      transition: border-color .2s, box-shadow .2s;
+    }
+
+    .search-form:focus-within {
+      border-color: color-mix(in srgb, var(--primary) 70%, var(--line));
+      box-shadow: var(--shadow), 0 0 0 4px rgba(109, 124, 255, .1);
+    }
+
+    .input-wrap {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding-left: 14px;
+    }
+
+    .input-prefix {
+      flex: 0 0 auto;
+      color: var(--primary);
+      font: 750 .72rem/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: .06em;
+    }
+
+    #urlInput {
+      width: 100%;
+      min-width: 0;
+      border: 0;
+      outline: 0;
+      color: var(--text);
+      background: transparent;
+    }
+
+    #urlInput::placeholder { color: color-mix(in srgb, var(--muted) 78%, transparent); }
+
+    .form-message {
+      min-height: 25px;
+      max-width: 730px;
+      margin: 10px 0 0;
+      color: var(--muted);
+      text-align: left;
+      font-size: .9rem;
+    }
+
+    .form-message.error { color: var(--danger); }
+
+    .scanner-visual {
+      position: relative;
+      min-height: 470px;
+      padding: 20px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      background:
+        linear-gradient(135deg, rgba(143,124,255,.12), transparent 48%),
+        color-mix(in srgb, var(--surface-solid) 90%, transparent);
+      box-shadow: var(--shadow);
+    }
+
+    .scanner-visual::before,
+    .scanner-visual::after {
+      content: "";
+      position: absolute;
+      width: 34px;
+      height: 34px;
+      border-color: var(--primary);
+      pointer-events: none;
+    }
+    .scanner-visual::before { top: -1px; left: -1px; border-top: 2px solid; border-left: 2px solid; }
+    .scanner-visual::after { right: -1px; bottom: -1px; border-right: 2px solid; border-bottom: 2px solid; }
+
+    .scanner-label {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font: 700 .65rem/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: .13em;
+    }
+    .scanner-label span { color: var(--primary); }
+
+    .radar {
+      position: relative;
+      width: min(290px, 80%);
+      aspect-ratio: 1;
+      margin: 28px auto 20px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      background:
+        linear-gradient(90deg, transparent 49.7%, var(--line) 50%, transparent 50.3%),
+        linear-gradient(transparent 49.7%, var(--line) 50%, transparent 50.3%),
+        radial-gradient(circle, rgba(198,255,63,.08), transparent 64%);
+    }
+
+    .radar-ring {
+      position: absolute;
+      inset: 50%;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+    }
+    .ring-one { width: 32%; height: 32%; }
+    .ring-two { width: 62%; height: 62%; }
+    .ring-three { width: 88%; height: 88%; border-style: dashed; }
+    .radar-line {
+      position: absolute;
+      left: 50%;
+      bottom: 50%;
+      width: 44%;
+      height: 1px;
+      background: linear-gradient(90deg, var(--primary), transparent);
+      transform-origin: left center;
+      animation: radar-sweep 4s linear infinite;
+      box-shadow: 0 0 18px rgba(198,255,63,.5);
+    }
+    .radar-line::after {
+      content: "";
+      position: absolute;
+      width: 100%;
+      height: 60px;
+      right: 0;
+      bottom: 0;
+      background: linear-gradient(5deg, rgba(198,255,63,.13), transparent 60%);
+      clip-path: polygon(0 100%, 100% 0, 100% 100%);
+    }
+    @keyframes radar-sweep { to { transform: rotate(360deg); } }
+
+    .radar-core {
+      position: absolute;
+      inset: 50% auto auto 50%;
+      width: 68px;
+      height: 68px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--primary);
+      border-radius: 50%;
+      color: var(--text);
+      background: var(--surface-solid);
+      box-shadow: 0 0 30px rgba(198,255,63,.12);
+      transform: translate(-50%, -50%);
+      font-size: 1.15rem;
+      font-weight: 900;
+      letter-spacing: -.08em;
+    }
+    .radar-core span { color: var(--primary); }
+    .radar-dot {
+      position: absolute;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--primary-2);
+      box-shadow: 0 0 13px var(--primary-2);
+      animation: dot-blink 1.8s ease-in-out infinite;
+    }
+    .dot-one { top: 22%; left: 61%; }
+    .dot-two { top: 67%; left: 26%; animation-delay: .6s; }
+    .dot-three { top: 72%; left: 74%; animation-delay: 1.1s; }
+    @keyframes dot-blink { 50% { opacity: .25; transform: scale(.65); } }
+
+    .scanner-readout {
+      display: grid;
+      gap: 9px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      font: 650 .65rem/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: .05em;
+    }
+    .scanner-readout span { display: grid; grid-template-columns: 28px 1fr auto; color: var(--muted); }
+    .scanner-readout i { color: color-mix(in srgb, var(--muted) 65%, transparent); font-style: normal; }
+    .scanner-readout b { color: var(--primary); font-weight: 750; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 330px;
+      gap: 24px;
+      align-items: start;
+      padding-bottom: 70px;
+    }
+
+    .panel {
+      position: relative;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(16px);
+    }
+
+    .panel::before {
+      content: "";
+      position: absolute;
+      z-index: 2;
+      top: -1px;
+      left: 24px;
+      width: 70px;
+      height: 2px;
+      background: var(--primary);
+      box-shadow: 0 0 16px rgba(198,255,63,.35);
+    }
+
+    .welcome {
+      min-height: 330px;
+      padding: 50px 28px;
+      display: grid;
+      place-items: center;
+      text-align: center;
+    }
+
+    .welcome-icon {
+      width: 78px;
+      height: 78px;
+      margin: 0 auto 22px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      color: var(--primary);
+      background: linear-gradient(145deg, rgba(198,255,63,.12), rgba(143,124,255,.1));
+      font-size: 2rem;
+    }
+
+    .welcome h2 { margin: 0 0 9px; font-size: 1.6rem; }
+    .welcome p { max-width: 520px; margin: 0; color: var(--muted); }
+
+    .loading {
+      min-height: 330px;
+      padding: 50px 28px;
+      display: none;
+      place-items: center;
+      text-align: center;
+    }
+
+    .spinner {
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 22px;
+      border: 5px solid var(--line);
+      border-top-color: var(--primary);
+      border-right-color: var(--primary-2);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading h2 { margin: 0 0 7px; }
+    .loading p { margin: 0; color: var(--muted); }
+
+    .report { display: none; }
+
+    .report-header {
+      padding: 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 20px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .report-url {
+      margin: 4px 0 0;
+      color: var(--muted);
+      word-break: break-all;
+    }
+
+    .report-header h2 { margin: 0; font-size: 1.5rem; }
+    .report-header h2::before {
+      content: "REPORT / ";
+      color: var(--primary);
+      font: 700 .62rem/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: .1em;
+      vertical-align: middle;
+    }
+
+    .report-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .report-actions button { min-height: 40px; padding: 0 13px; font-size: .88rem; }
+
+    .score-area {
+      padding: 24px;
+      display: grid;
+      grid-template-columns: 148px 1fr;
+      gap: 26px;
+      align-items: center;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .score-ring {
+      --score-angle: 0deg;
+      width: 136px;
+      height: 136px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: conic-gradient(var(--primary) var(--score-angle), var(--line) 0);
+      position: relative;
+    }
+
+    .score-ring::after {
+      content: "";
+      position: absolute;
+      width: 108px;
+      height: 108px;
+      border-radius: 50%;
+      background: var(--surface-solid);
+    }
+
+    .score-value {
+      z-index: 1;
+      display: grid;
+      text-align: center;
+      font-size: 2rem;
+      font-weight: 850;
+      line-height: 1;
+    }
+
+    .score-value small { margin-top: 5px; color: var(--muted); font-size: .7rem; font-weight: 650; }
+    .score-copy h3 { margin: 0 0 6px; font-size: 1.3rem; }
+    .score-copy p { margin: 0; color: var(--muted); }
+
+    .summary-chips { margin-top: 15px; display: flex; gap: 8px; flex-wrap: wrap; }
+    .chip { padding: 6px 10px; border-radius: 99px; font-size: .79rem; font-weight: 750; }
+    .chip.critical { color: var(--danger); background: color-mix(in srgb, var(--danger) 13%, transparent); }
+    .chip.warning { color: var(--warning); background: color-mix(in srgb, var(--warning) 13%, transparent); }
+    .chip.success { color: var(--success); background: color-mix(in srgb, var(--success) 13%, transparent); }
+
+    .preview-area { padding: 0 24px 24px; border-bottom: 1px solid var(--line); }
+    .preview-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 0 12px; }
+    .preview-head h3 { margin: 0; font-size: 1rem; }
+    .preview-head span { color: var(--muted); font-size: .8rem; }
+    .preview-frame { width: 100%; height: 310px; border: 1px solid var(--line); border-radius: 15px; background: white; }
+
+    .report-content { padding: 24px; }
+
+    .category { margin-bottom: 30px; }
+    .category:last-child { margin-bottom: 0; }
+
+    .category-title {
+      margin: 0 0 14px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 1.1rem;
+      letter-spacing: -.02em;
+    }
+
+    .category-count {
+      min-width: 25px;
+      height: 25px;
+      padding: 0 7px;
+      display: inline-grid;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 3px;
+      color: var(--primary);
+      background: transparent;
+      font-size: .75rem;
+    }
+
+    .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+
+    .audit-card {
+      padding: 17px;
+      border: 1px solid var(--line);
+      border-left: 2px solid var(--info);
+      border-radius: 4px;
+      background: color-mix(in srgb, var(--surface-solid) 78%, transparent);
+      opacity: 0;
+      transform: translateY(12px);
+      animation: card-in .42s ease forwards;
+      transition: transform .2s, box-shadow .2s, background .2s;
+    }
+
+    .audit-card:hover {
+      transform: translateY(-4px) translateX(2px);
+      background: var(--surface-hover);
+      box-shadow: 0 13px 28px rgba(0,0,0,.14);
+    }
+
+    .audit-card.critical { border-left-color: var(--danger); }
+    .audit-card.warning { border-left-color: var(--warning); }
+    .audit-card.success { border-left-color: var(--success); }
+    .audit-card.stat { border-left-color: var(--info); }
+
+    @keyframes card-in { to { opacity: 1; transform: translateY(0); } }
+
+    .card-top { display: flex; gap: 11px; align-items: flex-start; }
+    .card-icon { font-size: 1.12rem; }
+    .card-text { min-width: 0; }
+    .card-text h4 { margin: 0 0 5px; font-size: .98rem; }
+    .card-text p { margin: 0; color: var(--muted); font-size: .88rem; }
+    .detail-toggle { margin: 12px 0 0 30px; padding: 0; border: 0; color: var(--primary-2); background: none; font-size: .82rem; font-weight: 750; }
+    body.light .detail-toggle { color: #526b16; }
+    .card-detail { display: none; margin: 11px 0 0 30px; padding-top: 11px; border-top: 1px solid var(--line); color: var(--muted); font-size: .83rem; }
+    .audit-card.expanded .card-detail { display: block; }
+
+    .history {
+      position: sticky;
+      top: 100px;
+      overflow: hidden;
+    }
+
+    .history-head {
+      padding: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .history-head h2 { margin: 0; font-size: 1.08rem; }
+    .history-head h2::before {
+      content: "LOG / ";
+      color: var(--primary);
+      font: 700 .62rem/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: .1em;
+    }
+    .ghost-button { min-height: auto; padding: 4px; border: 0; color: var(--muted); background: transparent; font-size: .77rem; }
+    .ghost-button:hover { color: var(--danger); }
+
+    .history-list { max-height: 620px; overflow-y: auto; padding: 10px; }
+    .history-empty { padding: 38px 16px; color: var(--muted); text-align: center; font-size: .9rem; }
+
+    .history-item {
+      width: 100%;
+      margin-bottom: 7px;
+      padding: 13px;
+      border: 1px solid transparent;
+      border-radius: 3px;
+      color: var(--text);
+      background: transparent;
+      text-align: left;
+      transition: background .2s, border-color .2s;
+    }
+
+    .history-item:hover { border-color: var(--line); background: var(--surface-hover); }
+    .history-domain { display: block; overflow: hidden; text-overflow: ellipsis; font-weight: 750; white-space: nowrap; }
+    .history-date { display: block; margin: 3px 0 8px; color: var(--muted); font-size: .74rem; }
+    .history-counts { display: flex; gap: 9px; color: var(--muted); font-size: .76rem; }
+
+    .toast {
+      position: fixed;
+      z-index: 50;
+      right: 22px;
+      bottom: 22px;
+      max-width: min(390px, calc(100vw - 44px));
+      padding: 13px 17px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      color: var(--text);
+      background: var(--surface-solid);
+      box-shadow: var(--shadow);
+      opacity: 0;
+      transform: translateY(15px);
+      pointer-events: none;
+      transition: opacity .25s, transform .25s;
+    }
+
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    .noscript { margin: 20px; padding: 16px; color: #7d1724; background: #ffd8dd; border-radius: 12px; }
+
+    @media (max-width: 1050px) {
+      .hero-grid { grid-template-columns: minmax(0, 1fr) minmax(300px, .72fr); gap: 34px; }
+      .layout { grid-template-columns: 1fr; }
+      .history { position: static; }
+      .history-list { max-height: 350px; }
+    }
+
+    @media (max-width: 860px) {
+      .hero-grid { grid-template-columns: 1fr; }
+      .scanner-visual { max-width: 560px; width: 100%; margin: 0 auto; }
+    }
+
+    @media (max-width: 700px) {
+      .app-shell { width: min(100% - 24px, 1440px); }
+      .header-inner { min-height: 66px; }
+      .brand span { font-size: 1rem; }
+      .hero { padding: 42px 0 34px; }
+      .hero-main::before { margin-bottom: 20px; }
+      h1 { font-size: clamp(3.25rem, 17vw, 5rem); }
+      .hero-copy { font-size: .98rem; }
+      .search-form { display: grid; padding: 8px; }
+      .input-wrap { min-height: 48px; }
+      .search-form .primary-button { width: 100%; }
+      .report-header, .score-area { grid-template-columns: 1fr; }
+      .report-header { display: grid; }
+      .score-area { text-align: center; }
+      .score-ring { margin: 0 auto; }
+      .summary-chips { justify-content: center; }
+      .cards { grid-template-columns: 1fr; }
+      .preview-frame { height: 230px; }
+      .system-status { display: none; }
+      .scanner-visual { min-height: 420px; padding: 16px; }
+      .radar { width: min(260px, 82%); }
+    }
+
+    @media print {
+      body { background: white; color: #111827; }
+      .header, .hero, .history, .report-actions, .preview-area, .toast { display: none !important; }
+      .app-shell { width: 100%; }
+      .layout { display: block; padding: 0; }
+      .panel { border: 0; box-shadow: none; background: white; }
+      .report { display: block !important; }
+      .report-content { padding: 20px 0; }
+      .audit-card { break-inside: avoid; opacity: 1; transform: none; background: white; color: #111827; }
+      .card-text p, .card-detail, .report-url, .score-copy p { color: #4b5563; }
+      .score-area { break-inside: avoid; }
+      .score-ring::after { background: white; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="app-shell header-inner">
+      <div class="brand" aria-label="WebInspector">
+        <span class="logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="7"></circle>
+            <path d="m20 20-4-4M8 11l2 2 4-5"></path>
+          </svg>
+        </span>
+        <span>Web<small>Inspector</small></span>
+      </div>
+      <div class="header-tools">
+        <span class="system-status"><i></i> SYSTEM ONLINE</span>
+        <button class="icon-button" id="themeButton" type="button" aria-label="Переключить тему" title="Переключить тему">☀️</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <section class="hero" aria-labelledby="mainTitle">
+      <div class="hero-grid">
+        <div class="hero-main">
+          <p class="eyebrow"><span aria-hidden="true">✦</span> ЦИФРОВАЯ ДИАГНОСТИКА / 01</p>
+          <h1 id="mainTitle">Видим сайт<br><span class="gradient-text">насквозь.</span></h1>
+          <p class="hero-copy">Технический аудит без чёрного ящика. Находим слабые места в SEO, структуре и мобильной адаптации — и объясняем, как их исправить.</p>
+
+          <form class="search-form" id="analysisForm" novalidate>
+            <label class="input-wrap" for="urlInput">
+              <span class="input-prefix" aria-hidden="true">URL://</span>
+              <input id="urlInput" type="text" inputmode="url" autocomplete="url" placeholder="example.com" aria-describedby="formMessage" required>
+            </label>
+            <button class="primary-button" id="analyzeButton" type="submit"><span>Запустить скан</span><b aria-hidden="true">↗</b></button>
+          </form>
+          <p class="form-message" id="formMessage" role="status">Введите адрес публичной веб-страницы, например example.com</p>
+        </div>
+
+        <div class="scanner-visual" aria-hidden="true">
+          <div class="scanner-label"><span>LIVE SCAN</span><b>WI–01</b></div>
+          <div class="radar">
+            <span class="radar-ring ring-one"></span>
+            <span class="radar-ring ring-two"></span>
+            <span class="radar-ring ring-three"></span>
+            <span class="radar-line"></span>
+            <span class="radar-dot dot-one"></span>
+            <span class="radar-dot dot-two"></span>
+            <span class="radar-dot dot-three"></span>
+            <div class="radar-core">W<span>/</span>I</div>
+          </div>
+          <div class="scanner-readout">
+            <span><i>01</i> SEO_STRUCTURE <b>READY</b></span>
+            <span><i>02</i> MOBILE_VIEW <b>READY</b></span>
+            <span><i>03</i> SECURITY_SSL <b>READY</b></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="layout" aria-label="Результаты анализа">
+      <div class="panel">
+        <div class="welcome" id="welcomeState">
+          <div>
+            <div class="welcome-icon" aria-hidden="true">⌁</div>
+            <h2>Здесь появится ваш отчёт</h2>
+            <p>Мы проверим метаданные, заголовки, изображения, ссылки, HTTPS и мобильную адаптацию страницы.</p>
+          </div>
+        </div>
+
+        <div class="loading" id="loadingState" aria-live="polite">
+          <div>
+            <div class="spinner" aria-hidden="true"></div>
+            <h2>Изучаем страницу…</h2>
+            <p id="loadingText">Получаем HTML-код и собираем метрики</p>
+          </div>
+        </div>
+
+        <article class="report" id="report" aria-labelledby="reportTitle">
+          <header class="report-header">
+            <div>
+              <h2 id="reportTitle">Отчёт об аудите</h2>
+              <p class="report-url" id="reportUrl"></p>
+            </div>
+            <div class="report-actions">
+              <button class="secondary-button" id="copyButton" type="button">Копировать</button>
+              <button class="secondary-button" id="printButton" type="button">Печать / PDF</button>
+            </div>
+          </header>
+
+          <section class="score-area" aria-label="Итоговая оценка">
+            <div class="score-ring" id="scoreRing">
+              <div class="score-value"><span id="scoreValue">0</span><small>из 100</small></div>
+            </div>
+            <div class="score-copy">
+              <h3 id="scoreTitle">Оценка страницы</h3>
+              <p id="scoreDescription"></p>
+              <div class="summary-chips" id="summaryChips"></div>
+            </div>
+          </section>
+
+          <section class="preview-area" id="previewArea">
+            <div class="preview-head">
+              <h3>Предпросмотр страницы</h3>
+              <span>Сайт может запретить встраивание</span>
+            </div>
+            <iframe class="preview-frame" id="sitePreview" title="Предпросмотр анализируемого сайта" sandbox="allow-scripts allow-forms allow-popups"></iframe>
+          </section>
+
+          <div class="report-content" id="reportContent"></div>
+        </article>
+      </div>
+
+      <aside class="panel history" aria-labelledby="historyTitle">
+        <div class="history-head">
+          <h2 id="historyTitle">История проверок</h2>
+          <button class="ghost-button" id="clearHistoryButton" type="button">Очистить</button>
+        </div>
+        <div class="history-list" id="historyList"></div>
+      </aside>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <noscript><p class="noscript">Для работы анализатора необходимо включить JavaScript.</p></noscript>
+
+  <script>
+    "use strict";
+
+    /*
+     * Все динамические элементы создаются через DOM API и textContent.
+     * Это исключает вставку пользовательского HTML в интерфейс и снижает риск XSS.
+     */
+    const STORAGE_KEY = "webinspector-history-v1";
+    const THEME_KEY = "webinspector-theme";
+    const MAX_HISTORY_ITEMS = 10;
+    /*
+     * Публичные CORS-прокси иногда временно недоступны или ограничивают частоту
+     * запросов. Поэтому приложение пробует несколько независимых маршрутов.
+     */
+    const SAME_ORIGIN_SERVER_ROUTE = {
+      name: "сервер WebInspector",
+      buildUrl: (url) => "/api/fetch?url=" + encodeURIComponent(url),
+      format: "html",
+      timeoutMs: 18000
+    };
+
+    const PUBLIC_REQUEST_ROUTES = [
+      {
+        name: "прямое соединение",
+        buildUrl: (url) => url,
+        format: "html"
+      },
+      {
+        name: "резервный канал CodeTabs",
+        buildUrl: (url) => "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(url),
+        format: "html"
+      },
+      {
+        name: "резервный канал AllOrigins",
+        buildUrl: (url) => "https://api.allorigins.win/raw?url=" + encodeURIComponent(url),
+        format: "html"
+      }
+    ];
+
+    /*
+     * При запуске через server.py или Vercel появляется надёжный same-origin
+     * маршрут /api/fetch. При открытии HTML через file:// остаются публичные
+     * резервные способы.
+     */
+    const hasSameOriginApi = ["http:", "https:"].includes(location.protocol);
+    const REQUEST_ROUTES = hasSameOriginApi
+      ? [SAME_ORIGIN_SERVER_ROUTE]
+      : PUBLIC_REQUEST_ROUTES;
+    const TEXT_FALLBACK_DELAY = hasSameOriginApi ? 12000 : 2200;
+    const TEXT_FALLBACK_ROUTE = {
+      name: "текстовый снимок Jina Reader",
+      buildUrl: (url) => "https://r.jina.ai/" + url,
+      format: "markdown"
+    };
+
+    const elements = {
+      form: document.getElementById("analysisForm"),
+      input: document.getElementById("urlInput"),
+      analyzeButton: document.getElementById("analyzeButton"),
+      formMessage: document.getElementById("formMessage"),
+      welcome: document.getElementById("welcomeState"),
+      loading: document.getElementById("loadingState"),
+      loadingText: document.getElementById("loadingText"),
+      report: document.getElementById("report"),
+      reportUrl: document.getElementById("reportUrl"),
+      reportContent: document.getElementById("reportContent"),
+      scoreRing: document.getElementById("scoreRing"),
+      scoreValue: document.getElementById("scoreValue"),
+      scoreTitle: document.getElementById("scoreTitle"),
+      scoreDescription: document.getElementById("scoreDescription"),
+      summaryChips: document.getElementById("summaryChips"),
+      preview: document.getElementById("sitePreview"),
+      previewArea: document.getElementById("previewArea"),
+      historyList: document.getElementById("historyList"),
+      clearHistoryButton: document.getElementById("clearHistoryButton"),
+      themeButton: document.getElementById("themeButton"),
+      copyButton: document.getElementById("copyButton"),
+      printButton: document.getElementById("printButton"),
+      toast: document.getElementById("toast")
+    };
+
+    let currentReport = null;
+    let toastTimer = null;
+
+    function createElement(tagName, className, text) {
+      const element = document.createElement(tagName);
+      if (className) element.className = className;
+      if (text !== undefined) element.textContent = text;
+      return element;
+    }
+
+    /* URL API выполняет строгую проверку, а протокол добавляется для удобства пользователя. */
+    function normalizeUrl(rawValue) {
+      const trimmed = rawValue.trim();
+      if (!trimmed) throw new Error("Введите адрес сайта.");
+
+      const withProtocol = /^[a-zA-Z][a-zA-Z\d+.-]*:\/\//.test(trimmed)
+        ? trimmed
+        : "https://" + trimmed;
+
+      let url;
+      try {
+        url = new URL(withProtocol);
+      } catch (error) {
+        throw new Error("Адрес выглядит некорректно. Пример: https://example.com");
+      }
+
+      if (!["http:", "https:"].includes(url.protocol) || !url.hostname.includes(".")) {
+        throw new Error("Укажите публичный HTTP- или HTTPS-адрес с доменным именем.");
+      }
+
+      return url.href;
+    }
+
+    function setState(state) {
+      elements.welcome.style.display = state === "welcome" ? "grid" : "none";
+      elements.loading.style.display = state === "loading" ? "grid" : "none";
+      elements.report.style.display = state === "report" ? "block" : "none";
+      elements.analyzeButton.disabled = state === "loading";
+      const buttonText = createElement("span", "", state === "loading" ? "Сканируем…" : "Запустить скан");
+      const buttonArrow = createElement("b", "", state === "loading" ? "···" : "↗");
+      buttonArrow.setAttribute("aria-hidden", "true");
+      elements.analyzeButton.replaceChildren(buttonText, buttonArrow);
+    }
+
+    function setFormMessage(message, isError) {
+      elements.formMessage.textContent = message;
+      elements.formMessage.classList.toggle("error", Boolean(isError));
+    }
+
+    /* Один маршрут получает ограниченное время, чтобы не задерживать резервные варианты. */
+    async function fetchThroughRoute(route, url) {
+      const controller = new AbortController();
+      const timeoutMs = route.timeoutMs || (route.format === "html" ? 6500 : 9000);
+      const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+      const startedAt = performance.now();
+
+      try {
+        const response = await fetch(route.buildUrl(url), {
+          signal: controller.signal,
+          credentials: "omit",
+          cache: "no-store",
+          headers: { Accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8" }
+        });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+
+        const html = await response.text();
+        if (!html.trim() || html.trim().length < 20) throw new Error("пустой ответ");
+
+        return {
+          html: html,
+          loadTime: Math.max(0.01, (performance.now() - startedAt) / 1000),
+          pageSize: new Blob([html]).size,
+          routeName: route.name,
+          sourceFormat: route.format
+        };
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
+    }
+
+    /*
+     * Полноценные HTML-маршруты запускаются параллельно. При открытии обычного
+     * HTML текстовый снимок включается через 2,2 секунды. Локальному серверу
+     * даётся больше времени, потому что он возвращает полный исходный HTML.
+     */
+    async function fetchPageHtml(url) {
+      const errors = [];
+      elements.loadingText.textContent = "Ищем доступный канал получения HTML…";
+
+      return new Promise((resolve, reject) => {
+        let completedWithError = 0;
+        let resultReceived = false;
+        const totalRoutes = REQUEST_ROUTES.length + 1;
+
+        const handleSuccess = (result) => {
+          if (resultReceived) return;
+          resultReceived = true;
+          resolve(result);
+        };
+
+        const handleError = (routeName, error) => {
+          const reason = error.name === "AbortError" ? "тайм-аут" : error.message;
+          errors.push(routeName + ": " + reason);
+          completedWithError += 1;
+          if (completedWithError === totalRoutes && !resultReceived) {
+            console.warn("Неудачные маршруты анализа:", errors.join("; "));
+            reject(new Error("Страницу не удалось прочитать. Проверьте интернет, адрес сайта и повторите попытку через минуту."));
+          }
+        };
+
+        REQUEST_ROUTES.forEach((route) => {
+          fetchThroughRoute(route, url)
+            .then(handleSuccess)
+            .catch((error) => handleError(route.name, error));
+        });
+
+        window.setTimeout(() => {
+          if (resultReceived) return;
+          elements.loadingText.textContent = "HTML-прокси отвечает долго — используем текстовый снимок…";
+          fetchThroughRoute(TEXT_FALLBACK_ROUTE, url)
+            .then(handleSuccess)
+            .catch((error) => handleError(TEXT_FALLBACK_ROUTE.name, error));
+        }, TEXT_FALLBACK_DELAY);
+      });
+    }
+
+    /*
+     * Текстовый снимок — честный ограниченный режим: из Markdown можно получить
+     * title, заголовки, изображения и ссылки, но нельзя подтвердить meta/viewport.
+     */
+    function collectMarkdownMetrics(markdown, url, loadTime, pageSize) {
+      const titleMatch = markdown.match(/^Title:\s*(.+)$/mi);
+      const content = markdown.split(/Markdown Content:\s*/i)[1] || markdown;
+      const headingMatches = Array.from(content.matchAll(/^(#{1,3})\s+.+$/gm));
+      const linkMatches = content.match(/(?<!!)\[[^\]]*\]\([^)]+\)/g) || [];
+      const imageMatches = content.match(/!\[[^\]]*\]\([^)]+\)/g) || [];
+
+      return {
+        title: titleMatch ? titleMatch[1].trim() : "",
+        hasDescription: false,
+        description: "",
+        hasKeywords: false,
+        h1: headingMatches.filter((match) => match[1].length === 1).length,
+        h2: headingMatches.filter((match) => match[1].length === 2).length,
+        h3: headingMatches.filter((match) => match[1].length === 3).length,
+        images: imageMatches.length,
+        imagesWithoutAlt: imageMatches.filter((image) => image.startsWith("![]")).length,
+        links: linkMatches.length,
+        isHttps: new URL(url).protocol === "https:",
+        hasViewport: false,
+        loadTime: Number(loadTime.toFixed(2)),
+        pageSize: pageSize,
+        isLimited: true
+      };
+    }
+
+    /* DOMParser анализирует полученный HTML в изолированном документе без выполнения скриптов. */
+    function collectMetrics(html, url, loadTime, pageSize, sourceFormat) {
+      if (sourceFormat === "markdown") {
+        return collectMarkdownMetrics(html, url, loadTime, pageSize);
+      }
+      const documentCopy = new DOMParser().parseFromString(html, "text/html");
+      const title = (documentCopy.querySelector("title")?.textContent || "").trim();
+      const description = documentCopy.querySelector('meta[name="description" i]')?.getAttribute("content")?.trim() || "";
+      const keywords = documentCopy.querySelector('meta[name="keywords" i]')?.getAttribute("content")?.trim() || "";
+      const viewport = Boolean(documentCopy.querySelector('meta[name="viewport" i]'));
+      const images = Array.from(documentCopy.querySelectorAll("img"));
+
+      return {
+        title: title,
+        hasDescription: Boolean(description),
+        description: description,
+        hasKeywords: Boolean(keywords),
+        h1: documentCopy.querySelectorAll("h1").length,
+        h2: documentCopy.querySelectorAll("h2").length,
+        h3: documentCopy.querySelectorAll("h3").length,
+        images: images.length,
+        imagesWithoutAlt: images.filter((image) => !image.hasAttribute("alt") || !image.getAttribute("alt").trim()).length,
+        links: documentCopy.querySelectorAll("a[href]").length,
+        isHttps: new URL(url).protocol === "https:",
+        hasViewport: viewport,
+        loadTime: Number(loadTime.toFixed(2)),
+        pageSize: pageSize,
+        isLimited: false
+      };
+    }
+
+    function finding(type, icon, title, description, detail) {
+      return { type, icon, title, description, detail };
+    }
+
+    /* Правила аудита отделены от сбора метрик, поэтому их легко объяснять и дополнять. */
+    function generateFindings(metrics) {
+      const items = [];
+
+      if (metrics.isLimited) {
+        items.push(finding("warning", "ℹ️", "Ограниченный режим анализа", "Сайт проверен по текстовому снимку: часть метаданных недоступна.", "Title, ссылки и видимые заголовки получены из снимка. Meta-description и viewport требуют доступа к исходному HTML, поэтому их результат ниже не является окончательным."));
+      }
+
+      if (!metrics.title) {
+        items.push(finding("critical", "❌", "Отсутствует title", "Добавьте уникальный заголовок страницы для SEO.", "Разместите тег <title> внутри <head>. Оптимальная длина — примерно 30–60 символов."));
+      } else {
+        items.push(finding("success", "✅", "Заголовок страницы найден", "Title помогает поисковым системам понять тему страницы.", "Текущее значение: «" + metrics.title + "»."));
+      }
+
+      if (!metrics.hasDescription && metrics.isLimited) {
+        items.push(finding("warning", "⚠️", "Meta-description не удалось проверить", "Исходный HTML недоступен в резервном режиме.", "Откройте код страницы и проверьте наличие <meta name=\"description\" content=\"...\"> вручную."));
+      } else if (!metrics.hasDescription) {
+        items.push(finding("critical", "❌", "Нет meta-description", "Добавьте краткое описание содержания страницы.", "Используйте <meta name=\"description\" content=\"...\">. Рекомендуемая длина — около 120–160 символов."));
+      } else {
+        items.push(finding("success", "✅", "Meta-description заполнен", "У страницы есть описание для поисковой выдачи.", "Описание: «" + metrics.description + "»."));
+      }
+
+      if (metrics.h1 === 0) {
+        items.push(finding("critical", "❌", "Отсутствует заголовок h1", "Добавьте основной заголовок первого уровня.", "Один понятный h1 помогает пользователям и поисковым системам определить главную тему страницы."));
+      } else if (metrics.h1 > 1) {
+        items.push(finding("warning", "⚠️", "Несколько заголовков h1", "Проверьте логическую иерархию страницы.", "Найдено h1: " + metrics.h1 + ". Для простой страницы обычно достаточно одного главного заголовка."));
+      } else {
+        items.push(finding("success", "✅", "Структура начинается с h1", "На странице найден один основной заголовок.", "Это создаёт понятную точку входа в иерархию контента."));
+      }
+
+      if (metrics.h1 + metrics.h2 + metrics.h3 < 3) {
+        items.push(finding("warning", "⚠️", "Мало заголовков", "Используйте больше заголовков для структурирования контента.", "Разделяйте смысловые блоки тегами h2, а вложенные подразделы — h3. Не добавляйте заголовки только ради количества."));
+      } else {
+        items.push(finding("success", "✅", "Контент структурирован", "На странице достаточно заголовков h1–h3.", "Найдено заголовков: " + (metrics.h1 + metrics.h2 + metrics.h3) + "."));
+      }
+
+      if (metrics.links > 50) {
+        items.push(finding("warning", "⚠️", "Слишком много ссылок", "Проверьте качество и необходимость ссылок.", "Найдено ссылок: " + metrics.links + ". Удалите дубли и неактуальные переходы, если они мешают навигации."));
+      } else {
+        items.push(finding("success", "✅", "Количество ссылок разумное", "Страница не перегружена ссылками.", "Найдено ссылок: " + metrics.links + "."));
+      }
+
+      if (!metrics.isHttps) {
+        items.push(finding("critical", "❌", "Нет защищённого соединения", "Рекомендуем перейти с HTTP на HTTPS.", "Установите SSL-сертификат и настройте постоянное перенаправление всех HTTP-адресов на HTTPS."));
+      } else {
+        items.push(finding("success", "🔒", "Используется HTTPS", "Страница открывается по защищённому протоколу.", "HTTPS защищает данные между браузером пользователя и сервером."));
+      }
+
+      if (!metrics.hasViewport && metrics.isLimited) {
+        items.push(finding("warning", "⚠️", "Viewport не удалось проверить", "Текстовый снимок не содержит служебные meta-теги.", "В исходном HTML проверьте наличие <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">."));
+      } else if (!metrics.hasViewport) {
+        items.push(finding("warning", "⚠️", "Не найден viewport", "Добавьте мета-тег viewport для мобильной адаптации.", "В <head> добавьте <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">."));
+      } else {
+        items.push(finding("success", "✅", "Viewport настроен", "Страница сообщает браузеру правила мобильного отображения.", "Наличие viewport — базовое условие адаптивной вёрстки."));
+      }
+
+      if (metrics.imagesWithoutAlt > 0) {
+        items.push(finding("warning", "⚠️", "Изображения без alt", "Добавьте текстовые описания значимым изображениям.", "Без alt: " + metrics.imagesWithoutAlt + " из " + metrics.images + ". Декоративным изображениям задайте пустой alt=\"\"."));
+      } else if (metrics.images > 0) {
+        items.push(finding("success", "✅", "У изображений есть alt", "Все найденные изображения имеют альтернативный текст.", "Это улучшает доступность и помогает поисковой индексации."));
+      }
+
+      if (metrics.loadTime < 1) {
+        items.push(finding("success", "⚡", "Быстрый ответ", "HTML страницы получен менее чем за секунду.", "Измерено через браузер с учётом работы прокси: ~" + metrics.loadTime.toFixed(2) + " с. Это ориентировочный показатель."));
+      } else if (metrics.loadTime > 3) {
+        items.push(finding("warning", "⚠️", "Медленный ответ", "Получение HTML заняло более трёх секунд.", "Проверьте сервер, кэширование и объём документа. Замер через прокси является приблизительным."));
+      }
+
+      return items;
+    }
+
+    function createStats(metrics) {
+      const sizeKb = Math.max(1, Math.round(metrics.pageSize / 1024));
+      return [
+        finding("stat", "🏷️", "Название страницы", metrics.title || "Не указано", "Значение тега title."),
+        finding("stat", "H1", "Заголовки h1", String(metrics.h1), "Основные заголовки первого уровня."),
+        finding("stat", "H2", "Заголовки h2", String(metrics.h2), "Заголовки разделов второго уровня."),
+        finding("stat", "H3", "Заголовки h3", String(metrics.h3), "Заголовки подразделов третьего уровня."),
+        finding("stat", "🖼️", "Изображения", String(metrics.images), "Теги img в HTML-коде страницы."),
+        finding("stat", "🔗", "Ссылки", String(metrics.links), "Ссылки с заполненным атрибутом href."),
+        finding("stat", "⏱️", "Время ответа", "~" + metrics.loadTime.toFixed(2) + " с", "Приблизительный замер получения HTML через прокси."),
+        finding("stat", "📦", "Размер HTML", "~" + sizeKb + " КБ", "Размер исходного HTML без загружаемых изображений, шрифтов и скриптов.")
+      ];
+    }
+
+    function calculateScore(findings) {
+      const critical = findings.filter((item) => item.type === "critical").length;
+      const warnings = findings.filter((item) => item.type === "warning").length;
+      return Math.max(0, Math.min(100, 100 - critical * 18 - warnings * 7));
+    }
+
+    function buildReport(url, metrics) {
+      const findings = generateFindings(metrics);
+      return {
+        id: Date.now(),
+        url: url,
+        checkedAt: new Date().toISOString(),
+        metrics: metrics,
+        findings: findings,
+        score: calculateScore(findings)
+      };
+    }
+
+    function createCard(item, index) {
+      const card = createElement("article", "audit-card " + item.type);
+      card.style.animationDelay = Math.min(index * 55, 550) + "ms";
+
+      const top = createElement("div", "card-top");
+      top.append(createElement("span", "card-icon", item.icon));
+      const text = createElement("div", "card-text");
+      text.append(createElement("h4", "", item.title));
+      text.append(createElement("p", "", item.description));
+      top.append(text);
+      card.append(top);
+
+      const toggle = createElement("button", "detail-toggle", "Подробнее");
+      toggle.type = "button";
+      toggle.setAttribute("aria-expanded", "false");
+      const detail = createElement("div", "card-detail", item.detail);
+      toggle.addEventListener("click", () => {
+        const expanded = card.classList.toggle("expanded");
+        toggle.textContent = expanded ? "Скрыть" : "Подробнее";
+        toggle.setAttribute("aria-expanded", String(expanded));
+      });
+      card.append(toggle, detail);
+      return card;
+    }
+
+    function createCategory(title, icon, items, startIndex) {
+      const section = createElement("section", "category");
+      const heading = createElement("h3", "category-title");
+      heading.append(document.createTextNode(icon + " " + title + " "));
+      heading.append(createElement("span", "category-count", String(items.length)));
+      section.append(heading);
+
+      const cards = createElement("div", "cards");
+      items.forEach((item, index) => cards.append(createCard(item, startIndex + index)));
+      section.append(cards);
+      return section;
+    }
+
+    function appendChip(text, type) {
+      elements.summaryChips.append(createElement("span", "chip " + type, text));
+    }
+
+    function renderReport(report, options = {}) {
+      currentReport = report;
+      elements.reportUrl.textContent = report.url;
+      elements.scoreValue.textContent = String(report.score);
+      elements.scoreRing.style.setProperty("--score-angle", (report.score * 3.6) + "deg");
+      elements.summaryChips.replaceChildren();
+      elements.reportContent.replaceChildren();
+
+      const critical = report.findings.filter((item) => item.type === "critical");
+      const warnings = report.findings.filter((item) => item.type === "warning");
+      const successes = report.findings.filter((item) => item.type === "success");
+      const stats = createStats(report.metrics);
+
+      appendChip("Ошибки: " + critical.length, "critical");
+      appendChip("Предупреждения: " + warnings.length, "warning");
+      appendChip("Успехи: " + successes.length, "success");
+
+      if (report.score >= 85) {
+        elements.scoreTitle.textContent = "Отличная основа";
+        elements.scoreDescription.textContent = "Критичных недочётов мало. Осталось отполировать детали.";
+      } else if (report.score >= 65) {
+        elements.scoreTitle.textContent = "Хороший результат";
+        elements.scoreDescription.textContent = "Страница работает неплохо, но несколько улучшений заметно усилят её.";
+      } else {
+        elements.scoreTitle.textContent = "Есть точки роста";
+        elements.scoreDescription.textContent = "Начните с красных карточек — они сильнее всего влияют на качество страницы.";
+      }
+
+      let cardIndex = 0;
+      elements.reportContent.append(createCategory("Статистика", "📊", stats, cardIndex));
+      cardIndex += stats.length;
+      if (critical.length) {
+        elements.reportContent.append(createCategory("Ошибки", "❌", critical, cardIndex));
+        cardIndex += critical.length;
+      }
+      if (warnings.length) {
+        elements.reportContent.append(createCategory("Предупреждения", "⚠️", warnings, cardIndex));
+        cardIndex += warnings.length;
+      }
+      if (successes.length) {
+        elements.reportContent.append(createCategory("Успехи", "✅", successes, cardIndex));
+      }
+
+      if (options.showPreview === false) {
+        elements.previewArea.style.display = "none";
+        elements.preview.removeAttribute("src");
+      } else {
+        elements.previewArea.style.display = "block";
+        elements.preview.src = report.url;
+      }
+
+      setState("report");
+      if (options.scroll !== false) {
+        elements.report.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+
+    function getHistory() {
+      try {
+        const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+        return Array.isArray(stored) ? stored : [];
+      } catch (error) {
+        return [];
+      }
+    }
+
+    function saveToHistory(report) {
+      const history = getHistory().filter((item) => item.url !== report.url);
+      history.unshift(report);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(history.slice(0, MAX_HISTORY_ITEMS)));
+      } catch (error) {
+        showToast("Не удалось сохранить историю: хранилище браузера недоступно.");
+      }
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const history = getHistory();
+      elements.historyList.replaceChildren();
+      elements.clearHistoryButton.disabled = history.length === 0;
+
+      if (!history.length) {
+        elements.historyList.append(createElement("p", "history-empty", "Проверок пока нет. Первый отчёт появится здесь."));
+        return;
+      }
+
+      history.forEach((report) => {
+        const button = createElement("button", "history-item");
+        button.type = "button";
+        const domain = new URL(report.url).hostname;
+        button.append(createElement("span", "history-domain", domain));
+        button.append(createElement("time", "history-date", new Date(report.checkedAt).toLocaleString("ru-RU")));
+
+        const counts = createElement("span", "history-counts");
+        const critical = report.findings.filter((item) => item.type === "critical").length;
+        const warnings = report.findings.filter((item) => item.type === "warning").length;
+        const successes = report.findings.filter((item) => item.type === "success").length;
+        counts.append(
+          createElement("span", "", "❌ " + critical),
+          createElement("span", "", "⚠️ " + warnings),
+          createElement("span", "", "✅ " + successes)
+        );
+        button.append(counts);
+        button.addEventListener("click", () => {
+          elements.input.value = report.url;
+          setFormMessage("Загружен сохранённый отчёт от " + new Date(report.checkedAt).toLocaleString("ru-RU"), false);
+          renderReport(report, { showPreview: false });
+        });
+        elements.historyList.append(button);
+      });
+    }
+
+    function showToast(message) {
+      window.clearTimeout(toastTimer);
+      elements.toast.textContent = message;
+      elements.toast.classList.add("show");
+      toastTimer = window.setTimeout(() => elements.toast.classList.remove("show"), 3000);
+    }
+
+    function reportAsText(report) {
+      const critical = report.findings.filter((item) => item.type === "critical");
+      const warnings = report.findings.filter((item) => item.type === "warning");
+      const successes = report.findings.filter((item) => item.type === "success");
+      const lines = [
+        "WEBINSPECTOR — ОТЧЁТ",
+        report.url,
+        "Оценка: " + report.score + "/100",
+        "",
+        "СТАТИСТИКА",
+        "Title: " + (report.metrics.title || "не указан"),
+        "H1/H2/H3: " + report.metrics.h1 + "/" + report.metrics.h2 + "/" + report.metrics.h3,
+        "Изображения: " + report.metrics.images,
+        "Ссылки: " + report.metrics.links,
+        "HTTPS: " + (report.metrics.isHttps ? "да" : "нет"),
+        "Viewport: " + (report.metrics.isLimited ? "не удалось проверить" : (report.metrics.hasViewport ? "да" : "нет")),
+        "Время ответа: ~" + report.metrics.loadTime.toFixed(2) + " с"
+      ];
+
+      [
+        ["ОШИБКИ", critical],
+        ["ПРЕДУПРЕЖДЕНИЯ", warnings],
+        ["УСПЕХИ", successes]
+      ].forEach(([heading, items]) => {
+        lines.push("", heading + " (" + items.length + ")");
+        items.forEach((item, index) => lines.push((index + 1) + ". " + item.title + " — " + item.description));
+      });
+      return lines.join("\n");
+    }
+
+    async function handleAnalysis(event) {
+      event.preventDefault();
+      let url;
+      try {
+        url = normalizeUrl(elements.input.value);
+      } catch (error) {
+        setFormMessage(error.message, true);
+        elements.input.focus();
+        return;
+      }
+
+      elements.input.value = url;
+      setFormMessage("Соединяемся с сайтом…", false);
+      elements.loadingText.textContent = "Получаем HTML-код и собираем метрики";
+      setState("loading");
+
+      try {
+        const result = await fetchPageHtml(url);
+        elements.loadingText.textContent = "Формируем рекомендации";
+        const metrics = collectMetrics(result.html, url, result.loadTime, result.pageSize, result.sourceFormat);
+        const report = buildReport(url, metrics);
+        renderReport(report);
+        saveToHistory(report);
+        setFormMessage("Анализ завершён через " + result.routeName + ". Время ответа: ~" + metrics.loadTime.toFixed(2) + " с", false);
+      } catch (error) {
+        setState("welcome");
+        setFormMessage(error.message, true);
+        showToast(error.message);
+      }
+    }
+
+    function applyTheme(theme) {
+      const isLight = theme === "light";
+      document.body.classList.toggle("light", isLight);
+      elements.themeButton.textContent = isLight ? "🌙" : "☀️";
+      elements.themeButton.setAttribute("aria-label", isLight ? "Включить тёмную тему" : "Включить светлую тему");
+      localStorage.setItem(THEME_KEY, theme);
+    }
+
+    elements.form.addEventListener("submit", handleAnalysis);
+    elements.themeButton.addEventListener("click", () => {
+      applyTheme(document.body.classList.contains("light") ? "dark" : "light");
+    });
+    elements.clearHistoryButton.addEventListener("click", () => {
+      if (!getHistory().length) return;
+      if (window.confirm("Удалить всю историю проверок?")) {
+        localStorage.removeItem(STORAGE_KEY);
+        renderHistory();
+        showToast("История очищена.");
+      }
+    });
+    elements.printButton.addEventListener("click", () => window.print());
+    elements.copyButton.addEventListener("click", async () => {
+      if (!currentReport) return;
+      try {
+        await navigator.clipboard.writeText(reportAsText(currentReport));
+        showToast("Отчёт скопирован в буфер обмена.");
+      } catch (error) {
+        showToast("Браузер не разрешил копирование. Используйте печать в PDF.");
+      }
+    });
+
+    const savedTheme = localStorage.getItem(THEME_KEY);
+    const preferredTheme = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    applyTheme(savedTheme || preferredTheme);
+    renderHistory();
+  </script>
+
+  <!--
+    ПРИМЕЧАНИЯ ПО РАЗРАБОТКЕ:
+    1. Анализ реализован через fetch и каскад публичных CORS-прокси. Прямое чтение
+       contentDocument чужого сайта невозможно из-за политики одинакового источника браузера.
+       iframe используется только для визуального предпросмотра. Если один прокси недоступен,
+       приложение автоматически пробует следующий.
+    2. Генерация рекомендаций построена на отдельном массиве правил и собранных метриках.
+    3. Динамические данные вставляются через createElement/textContent, innerHTML не используется.
+    4. История хранится в localStorage в формате JSON; сохраняются полные отчёты.
+    5. Время загрузки является приблизительным: оно включает получение HTML через прокси,
+       но не загрузку всех изображений, шрифтов и скриптов страницы.
+    6. Дополнительно реализованы светлая/тёмная тема, копирование и экспорт через печать/PDF.
+    7. Код, структура интерфейса и набор проверок доработаны и объединены в авторское решение.
+  -->
+</body>
+</html>
